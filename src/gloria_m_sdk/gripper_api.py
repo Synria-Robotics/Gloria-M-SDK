@@ -592,7 +592,9 @@ class GloriaGripper:
 
     @staticmethod
     def list_ports() -> list[tuple[str, str]]:
-        return [(p.device, p.description) for p in list_gripper_serial_ports()]
+        from serial.tools import list_ports
+
+        return [(p.device, p.description) for p in list_ports.comports()]
 
     def _emit_motor(self, phase: str, snapshot: MotorSnapshot) -> None:
         if self.motor_status_callback is not None:
@@ -817,25 +819,12 @@ def _build_limits(data: dict[str, Any]) -> Limits:
     )
 
 
-def list_gripper_serial_ports(*, include_links: bool = False):
-    from serial.tools import list_ports
-
-    ports = []
-    for port in list_ports.comports(include_links=include_links):
-        metadata = " ".join(
-            str(getattr(port, field, "") or "")
-            for field in ("device", "description", "manufacturer", "product", "hwid")
-        ).lower()
-        if any(marker in metadata for marker in ("bluetooth", "蓝牙", "bthenum", "rfcomm")):
-            continue
-        ports.append(port)
-    return ports
-
-
 def _resolve_port(port: str | None) -> str:
     if port is not None and port.strip() and port.strip().lower() != "auto":
         return port.strip()
-    found = list_gripper_serial_ports()
+    from serial.tools import list_ports
+
+    found = list(list_ports.comports())
     if not found:
         raise GloriaSdkError("No serial ports found. Plug in the USB-CAN adapter.")
 
@@ -864,7 +853,7 @@ def _port_score(port_info: object) -> int:
     product = str(getattr(port_info, "product", "")).lower()
     text = " ".join((device, description, manufacturer, product))
 
-    if "debug-console" in text:
+    if "bluetooth" in text or "debug-console" in text:
         return 0
 
     score = 0
